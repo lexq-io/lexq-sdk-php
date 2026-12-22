@@ -1,0 +1,49 @@
+{
+    "name": "lexq/lexq-php",
+    "description": "The PHP client for the LexQ execution API.",
+    "type": "library",
+    "keywords": ["lexq", "sdk", "api-client", "rule-engine", "business-rules", "decision-engine"],
+    "homepage": "https://lexq.io",
+    "license": "Apache-2.0",
+    "authors": [
+        {
+            "name": "LexQ, LLC",
+            "homepage": "https://lexq.io"
+        }
+    ],
+    "support": {
+        "docs": "https://docs.lexq.io",
+        "issues": "https://github.com/lexq-io/lexq-sdk-php/issues",
+        "security": "https://github.com/lexq-io/lexq-sdk-php/security/policy",
+        "source": "https://github.com/lexq-io/lexq-sdk-php"
+    },
+    "require": {
+        "php": ">=8.3",
+        "php-64bit": "*",
+        "ext-curl": "*",
+        "lib-curl": ">=7.61"
+    },
+    "require-dev": {
+        "phpstan/phpstan": "^2.4",
+        "phpunit/phpunit": "^12.5"
+    },
+    "suggest": {
+        "ext-apcu": "Lets the workers of one PHP-FPM server share one circuit breaker"
+    },
+    "autoload": {
+        "psr-4": {
+            "LexQ\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "LexQ\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "platform": {
+            "php": "8.3.0"
+        },
+        "sort-packages": true
+    }
+}

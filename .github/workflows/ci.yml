@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build on PHP ${{ matrix.php }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # 8.3 is the oldest supported PHP version, as README.md and composer.json say.
+        php: ["8.3", "8.4", "8.5", "8.6"]
+    steps:
+      # No token left on disk: nothing in this job pushes.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: apcu, bcmath, curl, mbstring, openssl, pcntl, posix
+          # APCu is off on the command line unless this says otherwise.
+          ini-values: apc.enable_cli=1
+          coverage: none
+        env:
+          # Without this, an extension that cannot be installed only gives a warning.
+          fail-fast: true
+
+      # A locale that writes 0.1 as 0,1, to test that it changes no number.
+      - run: sudo locale-gen de_DE.UTF-8
+
+      - run: composer validate --strict
+      - run: composer install --no-interaction --no-progress
+      - run: vendor/bin/phpstan --no-progress --memory-limit=1G
+      # A test that lacks an extension is skipped, which fails here.
+      - run: vendor/bin/phpunit --fail-on-skipped
+
+  # The check for the main branch's ruleset to require. It passes only when every other job of the
+  # run passed, so a new job needs only a place in needs, which makes this one wait for it.
+  tests-passed:
+    name: Tests passed
+    needs: [build]
+    if: always()
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      # GitHub cancels a job that gets no runner, and needs can still show no failure then. So this
+      # step reads how each job of the run ended.
+      - run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
+            --jq '.jobs[] | select(.name != "Tests passed") | "\(.conclusion) \(.name)"' > jobs.txt
+          cat jobs.txt
+          test -s jobs.txt
+          test "$(grep -c -v '^success ' jobs.txt)" = 0
+        env:
+          GH_TOKEN: ${{ github.token }}
