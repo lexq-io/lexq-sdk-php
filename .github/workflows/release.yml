@@ -1,0 +1,62 @@
+name: Release
+
+# A maintainer pushes the v<version> tag after merging the pull request that raises the
+# version (CONTRIBUTING.md). The tag is the release, because Packagist, where Composer finds
+# packages, takes each version from a tag of this repository. This workflow checks the tag, then
+# waits until Packagist lists the version. It needs no secret but the token GitHub gives each job.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check the tag
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    # actions: read lets the first step read the CI runs of the tagged commit.
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      # CI runs on each push to main, on each supported PHP version. If CI has not finished,
+      # re-run this workflow once CI passes.
+      - name: Check that CI passed on the tagged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=push&branch=main&head_sha=$GITHUB_SHA" --jq '[.workflow_runs[] | {status, conclusion}]')
+          echo "CI runs for the push of this commit to main: $runs"
+          test "$(jq 'length > 0 and all(.conclusion == "success")' <<< "$runs")" = true
+
+      # No token left on disk: nothing in this job pushes. The next check needs the whole history.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      # Pull requests merge by squash, so a commit of a pull request's own branch never
+      # reaches main, and a tag on one would release what main does not hold.
+      - name: Check that main holds the tagged commit
+        run: git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main
+
+      - name: Check that the tag names the version in src/Client.php
+        run: grep -Fx "    public const string VERSION = '${GITHUB_REF_NAME#v}';" src/Client.php
+
+      # Packagist lets caches keep this list for 15 minutes, so the wait is longer.
+      - name: Wait until Packagist lists the version, and check that it lists the tagged commit
+        run: |
+          for _ in {1..40}; do
+            curl -fsS -o versions.json https://repo.packagist.org/p2/lexq/lexq-php.json || echo '{}' > versions.json
+            commit=$(jq -r --arg version "${GITHUB_REF_NAME#v}" '.packages["lexq/lexq-php"] // [] | .[] | select((.version | ltrimstr("v")) == $version) | .source.reference' versions.json)
+            if test -n "$commit"; then
+              echo "Packagist lists $GITHUB_REF_NAME with the commit $commit"
+              test "$commit" = "$GITHUB_SHA"
+              exit
+            fi
+            sleep 30
+          done
+          echo "Packagist does not list $GITHUB_REF_NAME"
+          exit 1

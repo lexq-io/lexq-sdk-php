@@ -1,0 +1,9 @@
+parameters:
+    level: max
+    phpVersion:
+        min: 80300
+        max: 80600
+    paths:
+        - scripts
+        - src
+        - tests

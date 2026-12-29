@@ -1,0 +1,17 @@
+# Line endings are declared here so they come out right for every contributor,
+# whatever their local git config.
+
+* text=auto eol=lf
+
+# The archive that Composer installs leaves out what only the development of the package needs.
+/.gemini export-ignore
+/.gitattributes export-ignore
+/.github export-ignore
+/.gitignore export-ignore
+/AGENTS.md export-ignore
+/CLAUDE.md export-ignore
+/composer.lock export-ignore
+/phpstan.dist.neon export-ignore
+/phpunit.xml.dist export-ignore
+/scripts export-ignore
+/tests export-ignore
