@@ -28,7 +28,7 @@
         "phpunit/phpunit": "^12.5"
     },
     "suggest": {
-        "ext-apcu": "Lets the workers of one PHP-FPM server share one circuit breaker"
+        "ext-apcu": "Lets web requests share one circuit breaker under PHP-FPM and in Apache's PHP module"
     },
     "autoload": {
         "psr-4": {
