@@ -31,8 +31,9 @@ returns the decision. This package makes that call, with four safeguards:
   retry arrives during an outage that keeps LexQ from checking whether the key is already
   in use, a retry that arrives before LexQ has finished an earlier attempt may run the
   decision again and be billed as a new call.
-- A circuit breaker stops calling LexQ for a while when calls keep failing. Under PHP-FPM
-  it needs the APCu extension, as [Circuit breaker](#circuit-breaker) explains.
+- A circuit breaker stops calling LexQ for a while when calls keep failing. Where PHP starts
+  every web request with new objects, as under PHP-FPM and in Apache's PHP module, the
+  breaker needs the APCu extension: see [Circuit breaker](#circuit-breaker).
 - Every call requires a fallback, which returns the value your service uses when the call
   fails.
 
@@ -120,9 +121,11 @@ Every number in a decision's facts, contexts, and traces is a `LexQ\Decimal` tha
 text LexQ wrote, so `1.50` stays `1.50`. `totalProcessingTimeMs` is an `int`. Compare two
 numbers with `equals()` or `compare()`: the operators `==`, `<`, and `>` can compare two
 `Decimal` objects as floats, which hold about 15 digits. To calculate with one, pass
-`(string) $amount` to a function such as `bcadd()`. To send an exact amount, pass a
-`Decimal`. A `float` goes out as `json_encode()` writes it by default, so `0.1` goes out as
-`0.1` and `0.0000001` as `1.0e-7`. [CONTRACT.md](CONTRACT.md#rules-only-php-has) lists the
+`(string) $amount` to a function of the bcmath extension, such as `bcadd()`, which throws a
+`ValueError` for a number written with an exponent, such as `1.0e-7`. To send an exact
+amount, pass a `Decimal`. A `float` goes out as `json_encode()` writes it by default, so
+`0.1` goes out as `0.1` and `0.0000001` as `1.0e-7`.
+[CONTRACT.md](CONTRACT.md#rules-only-php-has) lists the
 types the client sends and those it refuses. A string such as `"150000"` stays a string, and
 when an enabled rule reads a fact registered as NUMBER, LexQ can answer it with `400`
 (`P-060`).
@@ -145,7 +148,8 @@ or not ASCII.
 By default a call has a 15-second deadline and 10 seconds per attempt. Pass `deadlineMs` to
 `execute()` for a web request that cannot wait that long. Keep the deadline longer than it
 takes to open a connection to LexQ and get an answer: a call that finds no open connection
-free has to open one first, and under PHP-FPM that is the first call of every web request.
+free has to open one first, and under PHP-FPM and in Apache's PHP module that is the first
+call of every web request.
 The deadline covers every attempt and every wait between them, but not the fallback. When PHP
 itself ends the script, as at `max_execution_time`, no fallback runs, so keep the deadline
 shorter than the time that the script has left. When the deadline runs out after a request
@@ -175,7 +179,8 @@ production.
 
 `execute()` waits for the answer, and runs the fallback before it returns. The client keeps
 a connection open after an answer, and a call within the next 30 seconds can use it again.
-PHP-FPM destroys the client at the end of each request, and its connections close with it.
+PHP-FPM and Apache's PHP module destroy the client at the end of each web request, and its
+connections close with it.
 A process that forks can create the client first: the child never uses a connection that its
 parent opened, unless `disable_functions` turns off `getmypid()`. The client uses the proxy
 that the environment variable `https_proxy`, `HTTPS_PROXY`, `all_proxy`, or `ALL_PROXY`
@@ -198,16 +203,18 @@ others still get the fallback. If the trial counts, the breaker opens again. If 
 ends with an answer that does not count, the breaker closes. If the trial makes no attempt,
 the next call is the trial.
 
-PHP-FPM starts every request with new objects, so a breaker inside the client would count
-only the calls of one request. Where the [APCu](https://github.com/krakjoe/apcu) extension
-is on, the client keeps the breaker in APCu instead, the memory that the workers of one
-PHP-FPM server share. Every client with the same API key, base URL, and breaker settings
-then has the same breaker. Turn APCu on wherever PHP-FPM runs the client. A process that
-keeps one client for many calls, such as a queue worker, needs no APCu.
+PHP-FPM and Apache's PHP module start every web request with new objects, so a breaker
+inside the client would count only the calls of one web request. Where the
+[APCu](https://github.com/krakjoe/apcu) extension is on, the client keeps the breaker in
+APCu instead, the memory that the processes of one PHP-FPM or Apache server share. Every
+client with the same API key, base URL, and breaker settings then has the same breaker. Turn
+APCu on wherever PHP-FPM or Apache's PHP module runs the client. A process that keeps one
+client for many calls, such as a queue worker, needs no APCu.
 
-All pools of one PHP-FPM server share that memory, so a program in another pool can open the
-breaker, and your calls then get the fallback. If you do not trust every program on the
-server, run the client on a PHP-FPM server of its own, or pass `breaker: false` to turn the
+All pools of one PHP-FPM server share that memory, and so do all sites of one Apache server
+that runs PHP as a module. A program in another pool or site can therefore open the breaker,
+and your calls then get the fallback. If you do not trust every program on the server, run
+the client on a PHP-FPM or Apache server of its own, or pass `breaker: false` to turn the
 breaker off.
 
 ## Development
